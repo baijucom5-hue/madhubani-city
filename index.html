@@ -40,7 +40,7 @@
         scene.add(ground);
 
         // GeoJSON डेटा लोड करना
-        fetch('g_export.geojson')
+        fetch('export.geojson')
             .then(response => response.json())
             .then(data => {
                 data.features.forEach(feature => {
