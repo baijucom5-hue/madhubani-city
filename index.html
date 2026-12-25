@@ -40,7 +40,7 @@
     dirLight.position.set(500, 1000, 500);
     scene.add(dirLight);
 
-    fetch('export.geojson')
+    fetch('osm.geopackage')
       .then(res => res.json())
       .then(data => {
         let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
