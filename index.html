@@ -1,33 +1,33 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3D Map</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Madhubani 3D City</title>
   <style>
-    body { margin: 0; overflow: hidden; background: #222; font-family: sans-serif; }
+    body { margin: 0; overflow: hidden; background: #0b0f19; font-family: sans-serif; }
     #status {
       position: absolute; top: 10px; left: 10px; z-index: 10;
-      background: rgba(0,0,0,0.7); color: #fff; padding: 8px 12px;
-      border-radius: 6px; font-size: 14px;
+      background: rgba(0,0,0,0.8); color: #00d2ff; padding: 10px 14px;
+      border-radius: 8px; font-size: 14px; border: 1px solid rgba(0,210,255,0.3);
     }
   </style>
 </head>
 <body>
-  <div id="status">Loading map...</div>
+  <div id="status">Loading Madhubani 3D...</div>
 
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 
   <script>
     const statusEl = document.getElementById('status');
 
-    // Scene, Camera, Renderer
+    // Scene
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x1a1a2e);
+    scene.background = new THREE.Color(0x0b0f19);
 
-    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 10000);
-    camera.position.set(0, 150, 200);
+    const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 1, 100000);
+    camera.position.set(0, 800, 1200);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -36,25 +36,18 @@
     const controls = new THREE.OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
 
-    // Lights
-    scene.add(new THREE.AmbientLight(0xffffff, 0.7));
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    dirLight.position.set(100, 200, 100);
+    // Lighting
+    scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    const dirLight = new THREE.DirectionalLight(0xffffff, 0.9);
+    dirLight.position.set(500, 1000, 500);
     scene.add(dirLight);
 
     // Load GeoJSON
     fetch('export.geojson')
-      .then(res => {
-        if (!res.ok) throw new Error('export.geojson file nahi mili!');
-        return res.json();
-      })
+      .then(res => res.json())
       .then(data => {
-        if (!data.features || data.features.length === 0) {
-          throw new Error('GeoJSON mein koi data nahi hai!');
-        }
-
-        // Auto-center calculate karein
         let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+
         const scanCoords = (coords) => {
           if (typeof coords[0] === 'number') {
             minLon = Math.min(minLon, coords[0]);
@@ -65,58 +58,52 @@
             coords.forEach(scanCoords);
           }
         };
+
         data.features.forEach(f => f.geometry && scanCoords(f.geometry.coordinates));
 
         const centerLon = (minLon + maxLon) / 2;
         const centerLat = (minLat + maxLat) / 2;
-        const scale = 50000;
+        const scale = 100000;
 
         const toXY = (lon, lat) => [
           (lon - centerLon) * scale,
           -(lat - centerLat) * scale
         ];
 
-        const buildingMat = new THREE.MeshLambertMaterial({ color: 0x4cc9f0 });
-        const roadMat = new THREE.LineBasicMaterial({ color: 0xffbe0b });
+        const buildMesh = (coords) => {
+          const ring = coords[0];
+          const shape = new THREE.Shape();
+          ring.forEach((pt, i) => {
+            const [x, y] = toXY(pt[0], pt[1]);
+            if (i === 0) shape.moveTo(x, y);
+            else shape.lineTo(x, y);
+          });
+          const extrude = new THREE.ExtrudeGeometry(shape, { depth: 15, bevelEnabled: false });
+          const mat = new THREE.MeshLambertMaterial({ color: 0x00b4d8, transparent: true, opacity: 0.85 });
+          const mesh = new THREE.Mesh(extrude, mat);
+          mesh.rotation.x = -Math.PI / 2;
+          scene.add(mesh);
+        };
 
         let count = 0;
+        data.features.forEach(f => {
+          if (!f.geometry || !f.properties || !f.properties.building) return;
+          const geom = f.geometry;
 
-        data.features.forEach(feature => {
-          const geom = feature.geometry;
-          if (!geom) return;
-
-          // Buildings (Polygon)
           if (geom.type === 'Polygon') {
-            const ring = geom.coordinates[0];
-            const shape = new THREE.Shape();
-            ring.forEach((pt, i) => {
-              const [x, y] = toXY(pt[0], pt[1]);
-              if (i === 0) shape.moveTo(x, y);
-              else shape.lineTo(x, y);
-            });
-            const extrude = new THREE.ExtrudeGeometry(shape, { depth: 8, bevelEnabled: false });
-            const mesh = new THREE.Mesh(extrude, buildingMat);
-            mesh.rotation.x = -Math.PI / 2;
-            scene.add(mesh);
+            buildMesh(geom.coordinates);
             count++;
-          }
-
-          // Roads (LineString)
-          if (geom.type === 'LineString') {
-            const points = geom.coordinates.map(pt => {
-              const [x, z] = toXY(pt[0], pt[1]);
-              return new THREE.Vector3(x, 0.5, z);
-            });
-            const lineGeo = new THREE.BufferGeometry().setFromPoints(points);
-            scene.add(new THREE.Line(lineGeo, roadMat));
+          } else if (geom.type === 'MultiPolygon') {
+            geom.coordinates.forEach(poly => buildMesh(poly));
             count++;
           }
         });
 
-        statusEl.textContent = `Loaded ${count} items! (Drag to rotate, pinch to zoom)`;
+        statusEl.textContent = `Madhubani Live: ${count} 3D Buildings`;
       })
       .catch(err => {
-        statusEl.textContent = 'Error: ' + err.message;
+        statusEl.textContent = 'Error loading map';
+        console.error(err);
       });
 
     window.addEventListener('resize', () => {
