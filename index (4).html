@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#101820">
+<title>Madhubani City Life — Open World</title>
+<style>
+:root{--glass:#101820d9;--line:#ffffff30;--gold:#f4c15d}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111b22;color:#fff;font-family:system-ui,Arial,sans-serif;touch-action:none}
+#game{position:fixed;inset:0}canvas{display:block}
+.panel{background:var(--glass);border:1px solid var(--line);border-radius:13px;padding:9px 12px;backdrop-filter:blur(10px);box-shadow:0 5px 22px #0005}
+#top{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+#brand{font-weight:850;letter-spacing:.2px}#sub{font-size:11px;color:#c8d4dc}
+#stats{font-size:12px;text-align:right;white-space:nowrap}
+#mission{position:fixed;top:73px;left:10px;max-width:min(330px,78vw);font-size:12px}
+#mission b{color:var(--gold)}#toast{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);padding:12px 18px;max-width:85vw;text-align:center;opacity:0;transition:opacity .2s;pointer-events:none}
+#bottomHint{position:fixed;left:10px;bottom:10px;font-size:10px;max-width:210px;color:#d7e1e7}
+#joystick{position:fixed;left:20px;bottom:24px;width:132px;height:132px;border-radius:50%;border:2px solid #ffffff55;background:#10202b88;display:none;touch-action:none}
+#stick{position:absolute;width:54px;height:54px;left:37px;top:37px;border-radius:50%;background:#f4c15ddd;border:2px solid #fff9;box-shadow:0 4px 14px #0008}
+#lookZone{position:fixed;right:0;top:20%;width:55%;height:52%;touch-action:none}
+#actions{position:fixed;right:15px;bottom:22px;display:none;gap:9px;align-items:end}
+.action{width:58px;height:58px;border-radius:50%;border:1px solid #ffffff66;background:#172b3be8;color:white;font-size:12px;font-weight:800;touch-action:none}
+.action.primary{background:#d99c2b;color:#171717}
+#desktop{position:fixed;right:12px;bottom:12px;font-size:10px;color:#d6e0e7}
+#start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:20px;background:linear-gradient(130deg,#08131bea,#132b35ed)}
+#start .card{width:min(480px,100%);padding:25px;border:1px solid #ffffff2b;border-radius:22px;background:#142630f2;box-shadow:0 20px 70px #0009}
+h1{font-size:clamp(26px,7vw,38px);margin:0 0 5px}#start p{line-height:1.55;color:#d3dfe5;font-size:14px}
+button{cursor:pointer}#play{border:0;border-radius:12px;background:var(--gold);color:#171717;font-weight:900;padding:14px 22px;font-size:16px;width:100%;margin-top:8px}
+#loadMap{display:inline-block;margin-top:10px;color:#f5ce79;text-decoration:underline;font-size:12px;cursor:pointer}
+#mapFile{display:none}#mapState{font-size:11px;color:#aebfc9;margin-top:8px}
+#missionList{position:fixed;right:10px;top:73px;width:190px;display:none;font-size:11px}
+#missionList strong{color:var(--gold)}#vehicleTag{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:none}
+@media(pointer:coarse){#joystick,#actions{display:block}#actions{display:flex}#desktop{display:none}#bottomHint{left:10px;bottom:165px}}
+@media(pointer:fine){#lookZone{display:none}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="top"><div class="panel"><div id="brand">मधुबनी CITY LIFE</div><div id="sub">OPEN WORLD • BIHAR, INDIA</div></div><div class="panel" id="stats">₹ <span id="money">500</span> &nbsp;•&nbsp; <span id="time">08:00</span><br><span id="mode">पैदल</span></div></div>
+<div id="mission" class="panel"><b>ACTIVE MISSION</b><br><span id="missionText">मधुबनी चौक तक पहुँचो</span><br><small id="missionProgress">दूरी: खोज रहे हैं…</small></div>
+<div id="missionList" class="panel"><strong>मिशन लॉग</strong><br>1. शहर का रास्ता खोजो<br>2. बाजार में NPC से बात करो<br>3. अस्पताल तक पहुँचो</div>
+<div id="bottomHint" class="panel">WASD / Arrow: चलें • Mouse drag: कैमरा • E: बात / वाहन में बैठें • Shift: दौड़ें</div>
+<div id="joystick"><div id="stick"></div></div><div id="lookZone"></div>
+<div id="actions"><button class="action" id="jump">JUMP</button><button class="action" id="talk">TALK</button><button class="action primary" id="enter">DRIVE</button></div>
+<div id="desktop">E: बातचीत / वाहन • F: वाहन से उतरें • Space: jump • Shift: sprint</div>
+<div id="vehicleTag" class="panel">वाहन चला रहे हैं • F दबाकर उतरें</div>
+<div id="toast" class="panel"></div>
+<div id="start"><div class="card"><h1>मधुबनी सिटी लाइफ</h1><p>अपने शहर की 3D खुली दुनिया में घूमो। पैदल चलो, गाड़ी चलाओ, लोगों से बात करो और मिशन पूरे करो। यह गेम तुम्हारे Madhubani OSM map को लोड करने की कोशिश करेगा।</p><p><b>मोबाइल:</b> बाएँ joystick से चलें, दाएँ तरफ drag करके कैमरा घुमाएँ।<br><b>कंप्यूटर:</b> WASD + mouse drag।</p><button id="play">गेम शुरू करें</button><br><label id="loadMap" for="mapFile">या अपना OSM GeoJSON map चुनें</label><input id="mapFile" type="file" accept=".geojson,.json,.geo,.txt"><div id="mapState">Map: auto-load की कोशिश होगी (OSM.geojson / OSM.geo / map.geojson)</div></div></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const $=s=>document.querySelector(s), scene=new THREE.Scene();
+scene.background=new THREE.Color(0x9fc9df);scene.fog=new THREE.Fog(0x9fc9df,180,950);
+const camera=new THREE.PerspectiveCamera(66,innerWidth/innerHeight,.1,3000);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;
+$('#game').appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xe8f5ff,0x596348,1.65));
+const sun=new THREE.DirectionalLight(0xffe5bd,2.35);sun.position.set(-160,240,120);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-260;sun.shadow.camera.right=260;sun.shadow.camera.top=260;sun.shadow.camera.bottom=-260;scene.add(sun);
+const mat=(c,r=.88,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const M={grass:mat(0x71875a),asphalt:mat(0x303438),line:mat(0xe8dfbf),side:mat(0xaaa99c),glass:mat(0x466b7a,.35),rubber:mat(0x151719),skin:mat(0xb87952),shirt:mat(0x285d80),pants:mat(0x242b35)};
+let mapLoaded=false,origin=null,mapBounds=null,objects=[],roads=[],buildings=[],npcs=[],vehicles=[],activeVehicle=null;
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(3000,3000),M.grass);ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+function addBox(parent,w,h,d,material,x,y,z){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function makeRoad(points,width=7){if(points.length<2)return;const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(p.x,.09,p.z)));const pts=curve.getPoints(Math.max(12,points.length*8));const geo=new THREE.BufferGeometry();const verts=[],idx=[];for(let i=0;i<pts.length;i++){const a=pts[Math.max(0,i-1)],b=pts[Math.min(pts.length-1,i+1)],dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz)||1,nx=-dz/len,nz=dx/len;verts.push(pts[i].x+nx*width/2,.08,pts[i].z+nz*width/2,pts[i].x-nx*width/2,.08,pts[i].z-nz*width/2);if(i<pts.length-1){let k=i*2;idx.push(k,k+1,k+2,k+1,k+3,k+2)}}geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(idx);geo.computeVertexNormals();const mesh=new THREE.Mesh(geo,M.asphalt);mesh.receiveShadow=true;scene.add(mesh);roads.push(mesh);
+ const dashMat=M.line;for(let i=5;i<pts.length-5;i+=Math.max(5,Math.floor(pts.length/15))){const p=pts[i],q=pts[Math.min(i+1,pts.length-1)];const dash=addBox(scene,.13,.025,Math.max(1,Math.hypot(q.x-p.x,q.z-p.z)*.5),dashMat,p.x,.15,p.z);dash.rotation.y=-Math.atan2(q.x-p.x,q.z-p.z)}
+}
+function makeBuilding(x,z,w,d,h,color,label=''){const g=new THREE.Group();addBox(g,w,h,d,mat(color),0,h/2,0);addBox(g,w+0.5,.35,d+0.5,mat(0x754b36),0,h+.17,0);
+ for(let y=2.3;y<h-1;y+=3.1)for(let xx=-w/2+1.3;xx<w/2-1;xx+=2.8){const win=addBox(g,.95,1.25,.07,M.glass,xx,y,d/2+.045);win.material= M.glass}
+ if(label){addSign(g,label,Math.min(w-1,14),2.1,0,h*.65,d/2+.08)}
+ g.position.set(x,0,z);scene.add(g);buildings.push(g);return g}
+function addSign(parent,label,w,h,x,y,z){const c=document.createElement('canvas');c.width=512;c.height=128;const ctx=c.getContext('2d');ctx.fillStyle='#f7e8c8';ctx.fillRect(0,0,512,128);ctx.fillStyle='#792b20';ctx.font='bold 44px sans-serif';ctx.textAlign='center';ctx.fillText(label,256,82);const t=new THREE.CanvasTexture(c);const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:t,transparent:true}));m.position.set(x,y,z);parent.add(m)}
+function tree(x,z){const g=new THREE.Group();const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.2,.32,2.6,8),mat(0x69452d));trunk.position.y=1.3;g.add(trunk);const crown=new THREE.Mesh(new THREE.SphereGeometry(1.75,12,10),mat(0x3e7545));crown.position.y=3.3;crown.castShadow=true;g.add(crown);g.position.set(x,0,z);scene.add(g)}
+function makeCar(x,z,color=0xb7352d){const g=new THREE.Group();addBox(g,2.15,.72,4.2,mat(color,.48,.12),0,.78,0);addBox(g,1.72,.82,2.15,M.glass,0,1.48,-.12);for(const sx of [-1,1])for(const sz of [-1,1]){const wh=new THREE.Mesh(new THREE.CylinderGeometry(.37,.37,.23,16),M.rubber);wh.rotation.z=Math.PI/2;wh.position.set(sx*1.08,.42,sz*1.38);g.add(wh)}for(const sx of [-.72,.72]){addBox(g,.35,.18,.08,mat(0xfff0c7,.4),sx,.82,2.12);addBox(g,.35,.18,.08,mat(0xb52c22,.4),sx,.82,-2.12)}g.position.set(x,0,z);scene.add(g);vehicles.push({group:g,speed:0,yaw:0});return g}
+function makeBike(x,z){const g=new THREE.Group();const wheelMat=M.rubber;for(const zz of [-.9,.9]){const w=new THREE.Mesh(new THREE.TorusGeometry(.36,.09,8,18),wheelMat);w.rotation.y=Math.PI/2;w.position.set(0,.42,zz);g.add(w)}addBox(g,.25,.42,.8,mat(0x22272a),0,1.05,0);addBox(g,.55,.18,.42,mat(0xc8342b),0,1.35,-.08);addBox(g,.48,.15,.22,mat(0x17191b),0,1.55,-.25);g.position.set(x,0,z);scene.add(g);vehicles.push({group:g,speed:0,yaw:0,bike:true});return g}
+function makePlayer(){const p=new THREE.Group();const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.78,5,10),M.shirt);torso.position.y=1.35;torso.castShadow=true;p.add(torso);const head=new THREE.Mesh(new THREE.SphereGeometry(.31,16,12),M.skin);head.position.y=2.15;p.add(head);const hair=new THREE.Mesh(new THREE.SphereGeometry(.32,12,8,0,Math.PI*2,0,Math.PI*.55),mat(0x201b19));hair.position.y=2.28;p.add(hair);for(const x of [-.2,.2]){const leg=addBox(p,.2,.78,.24,M.pants,x,.43,0);leg.position.y=.43}for(const x of [-.52,.52]){const arm=addBox(p,.18,.72,.2,M.skin,x,1.34,0);arm.rotation.z=x>0?-.12:.12}return p}
+const player=makePlayer();player.position.set(0,0,12);scene.add(player);
+function makeNPC(x,z,name,dialogue){const g=new THREE.Group();const body=new THREE.Mesh(new THREE.CapsuleGeometry(.36,.72,4,8),mat(0x9a5c37));body.position.y=1.22;g.add(body);const head=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10),M.skin);head.position.y=2.05;g.add(head);g.position.set(x,0,z);scene.add(g);npcs.push({group:g,name,dialogue});}
+makeNPC(12,8,'दुकानदार','राम-राम! मधुबनी बाजार में आपका स्वागत है। यहाँ की मिथिला पेंटिंग दुनिया भर में मशहूर है।');
+makeNPC(-18,-16,'राहगीर','रेलवे स्टेशन जाना है? मुख्य सड़क से सीधे जाइए। रास्ते में सदर अस्पताल मिलेगा।');
+makeNPC(28,-28,'स्टेशन कर्मचारी','मधुबनी जंक्शन में आपका स्वागत है। अपनी यात्रा सुरक्षित रखें!');
+makeCar(8,17,0xb52f2f);makeCar(-11,18,0xd8d2bd);makeCar(20,-7,0x285b9a);makeBike(-7,-9);
+function lonLatToXZ(lon,lat){const R=6378137,lat0=origin.lat*Math.PI/180;return {x:(lon-origin.lon)*Math.PI/180*R*Math.cos(lat0),z:-(lat-origin.lat)*Math.PI/180*R}}
+function getCoords(feature){const g=feature.geometry;if(!g)return[];const c=g.coordinates;if(g.type==='LineString')return c.map(v=>lonLatToXZ(v[0],v[1]));if(g.type==='MultiLineString')return c.flat().map(v=>lonLatToXZ(v[0],v[1]));return[]}
+function polygonFeature(feature){const g=feature.geometry;if(!g||!['Polygon','MultiPolygon'].includes(g.type))return;const polys=g.type==='Polygon'?[g.coordinates]:g.coordinates;for(const poly of polys){const ring=poly[0];if(!ring||ring.length<4)continue;const pts=ring.map(v=>lonLatToXZ(v[0],v[1]));const xs=pts.map(p=>p.x),zs=pts.map(p=>p.z),minX=Math.min(...xs),maxX=Math.max(...xs),minZ=Math.min(...zs),maxZ=Math.max(...zs),w=maxX-minX,d=maxZ-minZ;if(w<2||d<2||w>300||d>300)continue;const h=Number(feature.properties?.['building:levels']||feature.properties?.levels||2)*3.1;const cx=(minX+maxX)/2,cz=(minZ+maxZ)/2;const col=[0xd9bd91,0xc98e72,0xe1d4b8,0xb6c3aa,0xd5aaa0][Math.abs(Math.floor(cx+cz))%5];makeBuilding(cx,cz,Math.max(3,w),Math.max(3,d),Math.min(35,Math.max(4,h)),col)}}
+function loadGeoJSON(data){if(data.type==='FeatureCollection'&&data.features?.length){const coords=[];for(const f of data.features){const c=f.geometry?.coordinates;if(!c)continue;const collect=a=>{if(typeof a[0]==='number'&&typeof a[1]==='number')coords.push(a);else a.forEach(collect)};collect(c)}if(!coords.length)throw Error('GeoJSON में coordinates नहीं मिले');const lons=coords.map(c=>c[0]),lats=coords.map(c=>c[1]);origin={lon:(Math.min(...lons)+Math.max(...lons))/2,lat:(Math.min(...lats)+Math.max(...lats))/2};mapBounds={minLon:Math.min(...lons),maxLon:Math.max(...lons),minLat:Math.min(...lats),maxLat:Math.max(...lats)};for(const f of data.features){const p=f.properties||{},type=f.geometry?.type,high=p.highway;if(high&&['LineString','MultiLineString'].includes(type)){const pts=getCoords(f);const width=high.includes('motorway')?13:high.includes('trunk')?11:high.includes('primary')?9:high.includes('secondary')?7:high.includes('residential')?5:3.5;makeRoad(pts,width)}if(p.building||p['building:part'])polygonFeature(f)}mapLoaded=true;$('#mapState').textContent=`Map loaded: ${data.features.length.toLocaleString()} OSM features`;showToast('मधुबनी OSM मैप लोड हो गया!');return true}throw Error('यह GeoJSON FeatureCollection नहीं है')}
+async function autoLoad(){for(const f of ['OSM.geojson','OSM.geo','osm.geojson','map.geojson','madhubani.geojson']){try{const r=await fetch('./'+f);if(!r.ok)continue;const d=await r.json();if(loadGeoJSON(d))return}catch(e){}}$('#mapState').textContent='Auto map नहीं मिला — नीचे map file चुनें या गेम बिना map के शुरू करें';}
+autoLoad();
+$('#mapFile').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;try{loadGeoJSON(JSON.parse(await f.text()))}catch(err){$('#mapState').textContent='Map error: '+err.message}});
+function showToast(t){const el=$('#toast');el.textContent=t;el.style.opacity=1;clearTimeout(showToast.timer);showToast.timer=setTimeout(()=>el.style.opacity=0,2600)}
+let started=false,yaw=0,pitch=.23,camDist=9,keys={},jumpV=0,onGround=true,money=500,mission=0,elapsed=0;
+const missions=[{text:'मधुबनी चौक तक पहुँचो',x:0,z:0},{text:'बाजार के दुकानदार से बात करो',x:12,z:8},{text:'सदर अस्पताल तक जाओ',x:-18,z:-16},{text:'रेलवे स्टेशन पहुँचो',x:28,z:-28}];
+function updateMission(){const m=missions[mission];$('#missionText').textContent=m?.text||'सभी शुरुआती मिशन पूरे! शहर explore करो';if(m){const d=Math.hypot(player.position.x-m.x,player.position.z-m.z);$('#missionProgress').textContent='लक्ष्य से दूरी: '+Math.round(d)+' m';if(d<7&&mission===0){mission++;money+=100;$('#money').textContent=money;showToast('मिशन पूरा! +₹100');updateMission()}}}
+function nearestNPC(){let best=null,dist=9;for(const n of npcs){const d=player.position.distanceTo(n.group.position);if(d<dist){best=n;dist=d}}return best}
+function interact(){if(activeVehicle){activeVehicle=null;$('#vehicleTag').style.display='none';$('#mode').textContent='पैदल';showToast('आप वाहन से उतर गए');return}let n=nearestNPC();if(n){showToast(n.name+': '+n.dialogue);if(mission===1){mission++;money+=150;$('#money').textContent=money;updateMission();showToast('मिशन पूरा! दुकानदार से मुलाकात • +₹150')}return}let near=vehicles.map(v=>({v,d:player.position.distanceTo(v.group.position)})).sort((a,b)=>a.d-b.d)[0];if(near&&near.d<5){activeVehicle=near.v;$('#vehicleTag').style.display='block';$('#mode').textContent=near.v.bike?'बाइक':'कार';showToast('वाहन में बैठ गए! joystick / WASD से चलाएँ');return}showToast('पास आने पर किसी व्यक्ति या वाहन से interact करें।')}
+function jump(){if(onGround&&!activeVehicle){jumpV=7;onGround=false}}
+addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if(e.key===' ')jump();if(e.key.toLowerCase()==='e')interact();if(e.key.toLowerCase()==='f'&&activeVehicle)interact()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let joy={x:0,y:0};const joyEl=$('#joystick'),stick=$('#stick');function joyMove(e){const r=joyEl.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=e.clientX-cx,dy=e.clientY-cy,l=Math.hypot(dx,dy),max=42;if(l>max){dx=dx/l*max;dy=dy/l*max}joy.x=dx/max;joy.y=dy/max;stick.style.transform=`translate(${dx}px,${dy}px)`}
+joyEl.addEventListener('pointerdown',e=>{joyEl.setPointerCapture(e.pointerId);joyMove(e)});joyEl.addEventListener('pointermove',e=>{if(e.buttons)joyMove(e)});['pointerup','pointercancel'].forEach(ev=>joyEl.addEventListener(ev,()=>{joy={x:0,y:0};stick.style.transform='translate(0,0)'}));
+let lookOn=false,lastLook={x:0,y:0};$('#lookZone').addEventListener('pointerdown',e=>{lookOn=true;lastLook={x:e.clientX,y:e.clientY};$('#lookZone').setPointerCapture(e.pointerId)});$('#lookZone').addEventListener('pointermove',e=>{if(!lookOn)return;yaw-=(e.clientX-lastLook.x)*.008;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-lastLook.y)*.004,-.12,.72);lastLook={x:e.clientX,y:e.clientY}});$('#lookZone').addEventListener('pointerup',()=>lookOn=false);
+let dragging=false,lastX=0,lastY=0;renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){dragging=true;lastX=e.clientX;lastY=e.clientY}});addEventListener('pointerup',()=>dragging=false);addEventListener('pointermove',e=>{if(dragging){yaw-=(e.clientX-lastX)*.006;pitch=THREE.MathUtils.clamp(pitch+(e.clientY-lastY)*.003,-.1,.7);lastX=e.clientX;lastY=e.clientY}});
+$('#jump').addEventListener('pointerdown',jump);$('#talk').addEventListener('pointerdown',interact);$('#enter').addEventListener('pointerdown',interact);
+$('#play').addEventListener('click',()=>{started=true;$('#start').style.display='none';showToast(mapLoaded?'मधुबनी में आपका स्वागत है!':'शहर तैयार है — OSM map file बाद में चुन सकते हैं।')});
+const clockEl=$('#time');const vForward=new THREE.Vector3(),camTarget=new THREE.Vector3();
+function animate(){requestAnimationFrame(animate);const dt=Math.min(.04,renderer.info?1/60:1/60);elapsed+=dt;
+ if(started){let f=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-joy.y;let side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+joy.x;
+ if(activeVehicle){const v=activeVehicle;v.speed=THREE.MathUtils.damp(v.speed,f* (v.bike?18:14),2.8,dt);v.yaw=yaw;v.group.rotation.y=yaw;v.group.position.x+=Math.sin(yaw)*v.speed*dt;v.group.position.z+=Math.cos(yaw)*v.speed*dt;player.position.copy(v.group.position);player.rotation.y=yaw}
+ else{const speed=(keys.shift?9:5.1);yaw-=side*dt*1.8;const move=f*speed*dt;player.position.x+=Math.sin(yaw)*move;player.position.z+=Math.cos(yaw)*move;player.rotation.y=yaw;if(f){player.children[2].rotation.x=Math.sin(elapsed*11)*.08}
+ jumpV-=18*dt;player.position.y+=jumpV*dt;if(player.position.y<=0){player.position.y=0;jumpV=0;onGround=true}}
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-1200,1200);player.position.z=THREE.MathUtils.clamp(player.position.z,-1200,1200);
+ camTarget.set(player.position.x,player.position.y+1.5,player.position.z);const horiz=camDist*Math.cos(pitch),vert=camDist*Math.sin(pitch)+2.1;const desired=new THREE.Vector3(player.position.x-Math.sin(yaw)*horiz,player.position.y+vert,player.position.z-Math.cos(yaw)*horiz);camera.position.lerp(desired,.12);camera.lookAt(camTarget);
+ updateMission();clockEl.textContent=String(8+Math.floor(elapsed/180)%12).padStart(2,'0')+':'+String(Math.floor(elapsed/3)%60).padStart(2,'0');
+ }
+ renderer.render(scene,camera)}
+animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body></html>
