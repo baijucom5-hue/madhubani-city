@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Madhubani City Life — Real Map Prototype</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:system-ui,Arial,sans-serif}
+#game{position:fixed;inset:0}canvas{display:block}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#101820;color:white;z-index:20;text-align:center;padding:24px}
+#panel{position:fixed;top:12px;left:12px;z-index:5;background:#07111dcc;border:1px solid #ffffff30;border-radius:12px;padding:10px 12px;color:#fff;max-width:min(88vw,340px);font-size:13px;line-height:1.45;backdrop-filter:blur(8px)}
+#status{color:#b7e7ff}#controls{position:fixed;inset:auto 0 18px 0;z-index:6;display:flex;justify-content:space-between;align-items:end;padding:0 18px;pointer-events:none}
+.pad,.actions{pointer-events:auto;display:flex;gap:9px;align-items:end}
+#stick{width:116px;height:116px;border-radius:50%;border:2px solid #ffffff70;background:#07111d88;position:relative;touch-action:none}
+#knob{width:42px;height:42px;border-radius:50%;background:#ffffffbb;position:absolute;left:35px;top:35px}
+button{border:1px solid #ffffff70;border-radius:12px;background:#07111ddd;color:white;padding:12px 13px;font-weight:700;min-width:54px;touch-action:manipulation}
+button:active{background:#1676a8}#hint{position:fixed;bottom:145px;left:12px;color:white;background:#07111d99;padding:7px 10px;border-radius:8px;font-size:12px;z-index:4}
+@media(min-width:900px){#controls{padding:0 35px 20px}#stick{width:130px;height:130px}#knob{left:42px;top:42px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="game"></div>
+<div id="loading"><div><h2>मधुबनी City Life</h2><p id="loadText">3D शहर तैयार हो रहा है…</p><small>पहली बार इंटरनेट कनेक्शन जरूरी है।</small></div></div>
+<div id="panel"><b>मधुबनी CITY LIFE</b><br><span id="status">Map loading…</span><br><span id="coords">OSM map: waiting</span><br><small>WASD / Arrow keys • Mouse drag camera • C camera • R rain</small></div>
+<div id="hint">मोबाइल: जॉयस्टिक से चलें • दाईं ओर कैमरा/बटन</div>
+<div id="controls">
+ <div class="pad"><div id="stick"><div id="knob"></div></div></div>
+ <div class="actions">
+  <button id="camBtn">कैमरा</button><button id="rainBtn">बारिश</button><button id="runBtn">दौड़</button>
+ </div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+import {AfterimagePass} from 'three/addons/postprocessing/AfterimagePass.js';
+import {Reflector} from 'three/addons/objects/Reflector.js';
+
+const $=id=>document.getElementById(id);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x9bbbd0); scene.fog=new THREE.FogExp2(0x9bbbd0,0.00075);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,5000); camera.position.set(0,7,13);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7)); renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true; renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+renderer.outputColorSpace=THREE.SRGBColorSpace; $('game').appendChild(renderer.domElement);
+
+const pmrem=new THREE.PMREMGenerator(renderer);
+scene.environment=pmrem.fromScene(new RoomEnvironment(),.04).texture;
+const hemi=new THREE.HemisphereLight(0xd9edff,0x554536,1.65);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xffe0b5,3.0);sun.position.set(-180,260,130);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-250;sun.shadow.camera.right=250;sun.shadow.camera.top=250;sun.shadow.camera.bottom=-250;scene.add(sun);
+const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));
+const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.42,.55,.82);composer.addPass(bloom);
+const motionBlur=new AfterimagePass();motionBlur.uniforms.damp.value=.91;composer.addPass(motionBlur);
+
+const mat=(color,roughness=.85,metalness=0)=>new THREE.MeshStandardMaterial({color,roughness,metalness});
+// Procedural cracked-asphalt and aged-wall textures (generated locally in the browser).
+function proceduralTexture(base, crack=false){
+ const c=document.createElement('canvas');c.width=c.height=512;const ctx=c.getContext('2d');
+ ctx.fillStyle=base;ctx.fillRect(0,0,512,512);
+ for(let i=0;i<1800;i++){const x=Math.random()*512,y=Math.random()*512,r=Math.random()*2.2;ctx.fillStyle=`rgba(0,0,0,${Math.random()*.12})`;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+ if(crack){for(let i=0;i<95;i++){let x=Math.random()*512,y=Math.random()*512;ctx.strokeStyle='rgba(8,9,10,.45)';ctx.lineWidth=1+Math.random()*2;ctx.beginPath();ctx.moveTo(x,y);for(let j=0;j<5;j++){x+=(Math.random()-.5)*42;y+=(Math.random()-.5)*35;ctx.lineTo(x,y);}ctx.stroke();}}
+ else{for(let i=0;i<45;i++){ctx.fillStyle='rgba(65,42,29,.12)';ctx.fillRect(Math.random()*512,Math.random()*512,20+Math.random()*90,2+Math.random()*7);}}
+ const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(5,5);t.colorSpace=THREE.SRGBColorSpace;return t;
+}
+const asphaltTex=proceduralTexture('#34373a',true),wallTex=proceduralTexture('#b9a38b',false);
+const roadMat=new THREE.MeshStandardMaterial({color:0x777777,map:asphaltTex,roughness:.96,metalness:.02});
+const wallMat=new THREE.MeshStandardMaterial({color:0xffffff,map:wallTex,roughness:.93});
+const roofMat=mat(0x6c5142),groundMat=mat(0x53684b);
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(5000,5000),groundMat);ground.rotation.x=-Math.PI/2;ground.position.y=-.18;ground.receiveShadow=true;scene.add(ground);
+// A reflective wet-road test patch. This is a local planar reflection, not a city-wide mirror.
+const wetMirror=new Reflector(new THREE.PlaneGeometry(42,26),{clipBias:.003,textureWidth:512,textureHeight:512,color:0x87939b});
+wetMirror.rotation.x=-Math.PI/2;wetMirror.position.set(0,-.105,-25);wetMirror.visible=false;scene.add(wetMirror);
+const world=new THREE.Group();scene.add(world);
+const roadLines=new THREE.Group(),buildings=new THREE.Group(),props=new THREE.Group();world.add(roadLines,buildings,props);
+
+function lineFromCoords(coords, material, width=5){
+ const pts=coords.map(c=>new THREE.Vector3(c.x,.02,c.z));
+ if(pts.length<2)return;
+ const curve=new THREE.CatmullRomCurve3(pts,false,'centripetal');
+ const mesh=new THREE.Mesh(new THREE.TubeGeometry(curve,Math.max(8,pts.length*3),width/2,6,false),material);
+ mesh.receiveShadow=true;roadLines.add(mesh);
+}
+function roadRect(a,b,width){
+ const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);if(len<1)return;
+ const mesh=new THREE.Mesh(new THREE.BoxGeometry(width,.08,len),roadMat);
+ mesh.position.set((a.x+b.x)/2,.0,(a.z+b.z)/2);mesh.rotation.y=Math.atan2(dx,dz);mesh.receiveShadow=true;roadLines.add(mesh);
+}
+function buildingAt(x,z,w,d,h,seed=0){
+ const colors=[0xc4a78d,0xd1c2a8,0xa9b5ad,0xb88d78,0xd4c9b5];
+ const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(colors[Math.abs(seed)%colors.length],.92));
+ body.position.set(x,h/2,z);body.castShadow=true;body.receiveShadow=true;buildings.add(body);
+ const roof=new THREE.Mesh(new THREE.BoxGeometry(w*1.04,.18,d*1.04),roofMat);roof.position.set(x,h+.08,z);roof.castShadow=true;buildings.add(roof);
+ // simple dark window panels on the front face
+ const winMat=new THREE.MeshStandardMaterial({color:0x263a45,roughness:.32,metalness:.15,emissive:0x101c25});
+ const count=Math.max(1,Math.floor(w/3));
+ for(let i=0;i<count;i++){const win=new THREE.Mesh(new THREE.BoxGeometry(.75,1.0,.06),winMat);win.position.set(x-w/2+(i+1)*w/(count+1),Math.min(h-1.3,2.5),z-d/2-.04);buildings.add(win);}
+}
+function coordProject(lon,lat,originLon,originLat){
+ const x=(lon-originLon)*111320*Math.cos(originLat*Math.PI/180);
+ const z=-(lat-originLat)*110540;
+ return {x,z};
+}
+function getFeatureCoords(feature){
+ const g=feature.geometry;if(!g)return[];
+ const all=[];
+ const walk=c=>{if(typeof c[0]==='number')all.push(c);else c.forEach(walk);};walk(g.coordinates);return all;
+}
+async function loadOSM(){
+ $('status').textContent='OSM.geojson डाउनलोड हो रहा है…';
+ const urls=['./OSM.geojson','https://raw.githubusercontent.com/baijucom5-hue/madhubani-city/refs/heads/main/OSM.geojson'];
+ let data=null,lastError=null;
+ for(const url of urls){try{const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);data=await r.json();break;}catch(e){lastError=e;}}
+ if(!data)throw new Error('OSM.geojson लोड नहीं हुआ: '+(lastError?.message||'unknown error'));
+ const features=data.features||[];if(!features.length)throw new Error('GeoJSON में कोई features नहीं मिले।');
+ let samples=[];features.forEach(f=>samples.push(...getFeatureCoords(f)));
+ if(!samples.length)throw new Error('GeoJSON में coordinates नहीं मिले।');
+ const originLon=samples.reduce((s,c)=>s+c[0],0)/samples.length,originLat=samples.reduce((s,c)=>s+c[1],0)/samples.length;
+ let roads=0,bldgs=0,water=0;
+ for(const f of features){
+  const p=f.properties||{},g=f.geometry;if(!g)continue;
+  const tags=Object.keys(p).map(k=>String(k).toLowerCase());
+  const isRoad=!!(p.highway||p.road||p.fclass==='primary'||p.fclass==='secondary');
+  const isBuilding=!!(p.building||p.type==='building'||p.fclass==='building');
+  const isWater=!!(p.water||p.natural==='water'||p.landuse==='reservoir');
+  if(isRoad){
+   const paths=[];
+   const extract=(c)=>{if(typeof c[0][0]==='number')paths.push(c);else c.forEach(extract);};
+   if(g.type==='LineString')paths.push(g.coordinates);else if(g.type==='MultiLineString')g.coordinates.forEach(c=>paths.push(c));
+   for(const path of paths){const pts=path.map(c=>coordProject(c[0],c[1],originLon,originLat));for(let i=1;i<pts.length;i++)roadRect(pts[i-1],pts[i],p.highway==='primary'?10:p.highway==='secondary'?7:5);roads++;}
+  }else if(isBuilding && (g.type==='Polygon'||g.type==='MultiPolygon')){
+   let rings=g.type==='Polygon'?[g.coordinates]:g.coordinates;
+   for(const poly of rings){const ring=poly[0];if(!ring||ring.length<4)continue;const pts=ring.map(c=>coordProject(c[0],c[1],originLon,originLat));
+    const cx=pts.reduce((s,p)=>s+p.x,0)/pts.length,cz=pts.reduce((s,p)=>s+p.z,0)/pts.length;
+    const w=Math.max(3,Math.min(30,Math.max(...pts.map(p=>p.x))-Math.min(...pts.map(p=>p.x))));
+    const d=Math.max(3,Math.min(30,Math.max(...pts.map(p=>p.z))-Math.min(...pts.map(p=>p.z))));
+    buildingAt(cx,cz,w,d,3.5+(Math.abs(Math.floor(cx+cz))%4)*1.2,bldgs++);
+   }
+  }else if(isWater){water++;}
+ }
+ $('status').textContent='Map loaded • '+features.length.toLocaleString()+' features';
+ $('coords').textContent=`Road features: ${roads} • Building footprints: ${bldgs} • Water features: ${water}`;
+ return {originLon,originLat};
+}
+
+const player=new THREE.Group();scene.add(player);
+const skin=mat(0xb77f5c),shirt=mat(0x225b83),pants=mat(0x242b35),shoe=mat(0x17191c);
+const torso=new THREE.Mesh(new THREE.CapsuleGeometry(.42,.72,6,10),shirt);torso.position.y=1.35;torso.castShadow=true;player.add(torso);
+const head=new THREE.Mesh(new THREE.SphereGeometry(.27,20,16),skin);head.position.y=2.05;head.castShadow=true;player.add(head);
+const legs=[];
+for(let s of [-1,1]){const leg=new THREE.Mesh(new THREE.CapsuleGeometry(.15,.65,4,8),pants);leg.position.set(s*.19,.55,0);leg.castShadow=true;player.add(leg);legs.push(leg);}
+const arms=[];
+for(let s of [-1,1]){const arm=new THREE.Mesh(new THREE.CapsuleGeometry(.12,.55,4,8),skin);arm.position.set(s*.52,1.38,0);arm.rotation.z=s*.12;player.add(arm);arms.push(arm);}
+player.position.set(0,0,0);
+
+const car=new THREE.Group();scene.add(car);car.visible=false;
+const paint=new THREE.MeshStandardMaterial({color:0x173f63,metalness:.82,roughness:.22});
+const chrome=new THREE.MeshStandardMaterial({color:0xbfc9d2,metalness:.95,roughness:.16});
+const glass=new THREE.MeshPhysicalMaterial({color:0x8fb4c5,metalness:.15,roughness:.08,transmission:.15,transparent:true,opacity:.72});
+const body=new THREE.Mesh(new RoundedBoxGeometry(2.12,.72,4.25,8,.22),paint);body.position.y=.85;body.castShadow=true;body.receiveShadow=true;car.add(body);
+const hood=new THREE.Mesh(new THREE.BoxGeometry(1.95,.22,1.0),paint);hood.position.set(0,1.22,-1.35);car.add(hood);
+const cabinGeo=new RoundedBoxGeometry(1.66,.88,1.98,8,.24);
+const cabin=new THREE.Mesh(cabinGeo,glass);cabin.position.set(0,1.58,.25);cabin.castShadow=true;car.add(cabin);
+const canopy=new THREE.Mesh(new RoundedBoxGeometry(1.72,.16,2.02,10,.3),paint);canopy.position.set(0,2.02,.25);canopy.castShadow=true;car.add(canopy);
+for(const x of [-1,1])for(const z of [-1.35,1.35]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.42,.42,.22,32),mat(0x111315,.95));wheel.rotation.z=Math.PI/2;wheel.position.set(x,.48,z);wheel.castShadow=true;car.add(wheel);}
+const bumper=new THREE.Mesh(new THREE.BoxGeometry(2.08,.16,.18),chrome);bumper.position.set(0,.65,-2.12);car.add(bumper);
+const tailMat=new THREE.MeshStandardMaterial({color:0xff3322,emissive:0xff1600,emissiveIntensity:2});
+for(const x of [-.7,.7]){const lamp=new THREE.Mesh(new THREE.BoxGeometry(.35,.18,.05),tailMat);lamp.position.set(x,1.0,2.09);car.add(lamp);}
+const headLamp=new THREE.MeshStandardMaterial({color:0xfff1c8,emissive:0xffd58a,emissiveIntensity:2});
+for(const x of [-.7,.7]){const lamp=new THREE.Mesh(new THREE.BoxGeometry(.38,.16,.05),headLamp);lamp.position.set(x,1.0,-2.09);car.add(lamp);}
+car.position.set(4,0,3);
+
+const instancedLights=new THREE.InstancedMesh(new THREE.SphereGeometry(.09,8,8),new THREE.MeshStandardMaterial({color:0xffd98a,emissive:0xffa52c,emissiveIntensity:2}),100);
+const dummy=new THREE.Object3D();
+for(let i=0;i<100;i++){dummy.position.set((Math.random()-.5)*90,5+Math.random()*4,(Math.random()-.5)*90);dummy.updateMatrix();instancedLights.setMatrixAt(i,dummy.matrix);}props.add(instancedLights);
+// Procedural market stalls
+const stallMat=mat(0x8b4e2f),awningMat=mat(0xd4a54a);
+for(let i=0;i<14;i++){const x=(i-7)*5,z=-16;const base=new THREE.Mesh(new THREE.BoxGeometry(3.4,1.8,2.2),stallMat);base.position.set(x,.9,z);props.add(base);const awn=new THREE.Mesh(new THREE.BoxGeometry(3.7,.18,2.5),awningMat);awn.position.set(x,2,z);props.add(awn);}
+// Instanced pedestrians for distant street life
+const crowdGeo=new THREE.CapsuleGeometry(.18,.7,3,6),crowdMat=mat(0x567f78);
+const crowd=new THREE.InstancedMesh(crowdGeo,crowdMat,90);
+for(let i=0;i<90;i++){dummy.position.set((Math.random()-.5)*120,.55,(Math.random()-.5)*120);dummy.rotation.y=Math.random()*Math.PI*2;dummy.updateMatrix();crowd.setMatrixAt(i,dummy.matrix);}props.add(crowd);
+
+// Rain particles and headlight beams (stylized volumetric cones)
+const rainCount=1800,rainGeo=new THREE.BufferGeometry(),rainPos=new Float32Array(rainCount*3);
+for(let i=0;i<rainCount;i++){rainPos[i*3]=(Math.random()-.5)*180;rainPos[i*3+1]=Math.random()*55;rainPos[i*3+2]=(Math.random()-.5)*180;}
+rainGeo.setAttribute('position',new THREE.BufferAttribute(rainPos,3));
+const rain=new THREE.Points(rainGeo,new THREE.PointsMaterial({color:0xb9d8ed,size:.075,transparent:true,opacity:.65}));rain.visible=false;scene.add(rain);
+const beamMat=new THREE.MeshBasicMaterial({color:0xffe6b0,transparent:true,opacity:.09,depthWrite:false,side:THREE.DoubleSide});
+const beams=[];
+for(const x of [-.62,.62]){const cone=new THREE.Mesh(new THREE.ConeGeometry(1.5,11,24,1,true),beamMat);cone.rotation.x=-Math.PI/2;cone.position.set(x,.85,-7.2);car.add(cone);beams.push(cone);}
+const smokeGeo=new THREE.BufferGeometry();const smokeN=100;const smokePos=new Float32Array(smokeN*3);smokeGeo.setAttribute('position',new THREE.BufferAttribute(smokePos,3));
+const smoke=new THREE.Points(smokeGeo,new THREE.PointsMaterial({color:0xaaaaaa,size:.35,transparent:true,opacity:.0}));scene.add(smoke);
+
+const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.target.set(0,1,0);controls.maxPolarAngle=Math.PI*.48;controls.minDistance=2.5;controls.maxDistance=45;
+let firstPerson=false,raining=false,running=false,inCar=false,moveX=0,moveY=0,carSpeed=0,heading=0;
+function switchCamera(){firstPerson=!firstPerson;controls.enabled=!firstPerson; if(firstPerson){camera.position.copy(player.position).add(new THREE.Vector3(0,1.75,0));} }
+$('camBtn').onclick=switchCamera;$('rainBtn').onclick=()=>{raining=!raining;rain.visible=raining;wetMirror.visible=raining;scene.fog.density=raining?.004:.00075;roadMat.roughness=raining?.24:.96;};
+$('runBtn').onclick=()=>running=!running;
+addEventListener('keydown',e=>{if(e.key.toLowerCase()==='c')switchCamera();if(e.key.toLowerCase()==='r')$('rainBtn').click();if(e.key.toLowerCase()==='shift')running=true;if(e.key.toLowerCase()==='e'){inCar=!inCar;car.visible=inCar;player.visible=!inCar;if(inCar){car.position.copy(player.position);car.rotation.y=heading;}else player.position.copy(car.position);}});
+addEventListener('keyup',e=>{if(e.key.toLowerCase()==='shift')running=false;});
+const keys={};addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+const stick=$('stick'),knob=$('knob');let stickId=null;
+stick.addEventListener('pointerdown',e=>{stickId=e.pointerId;stick.setPointerCapture(stickId);updateStick(e);});
+stick.addEventListener('pointermove',e=>{if(e.pointerId===stickId)updateStick(e);});
+function updateStick(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let dx=(e.clientX-cx)/45,dy=(e.clientY-cy)/45;const l=Math.hypot(dx,dy);if(l>1){dx/=l;dy/=l;}moveX=dx;moveY=dy;knob.style.left=(35+dx*34)+'px';knob.style.top=(35+dy*34)+'px';}
+function resetStick(){stickId=null;moveX=moveY=0;knob.style.left='35px';knob.style.top='35px';}
+stick.addEventListener('pointerup',resetStick);stick.addEventListener('pointercancel',resetStick);
+let pointerDown=false,lastX=0,lastY=0;
+renderer.domElement.addEventListener('pointerdown',e=>{pointerDown=true;lastX=e.clientX;lastY=e.clientY;});
+addEventListener('pointerup',()=>pointerDown=false);
+renderer.domElement.addEventListener('pointermove',e=>{if(pointerDown&&!firstPerson){controls.rotateLeft((e.clientX-lastX)*.004);controls.rotateUp((e.clientY-lastY)*.004);lastX=e.clientX;lastY=e.clientY;}else if(pointerDown&&firstPerson){heading-=(e.clientX-lastX)*.004;lastX=e.clientX;lastY=e.clientY;}});
+
+let last=performance.now();
+function animate(now){
+ requestAnimationFrame(animate);const dt=Math.min(.04,(now-last)/1000);last=now;
+ const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0)-moveY;
+ const side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0)+moveX;
+ if(inCar){carSpeed+=(forward*18*dt);carSpeed*=Math.pow(.94,dt*60);carSpeed=Math.max(-8,Math.min(28,carSpeed));car.rotation.y=heading;car.position.x+=Math.sin(heading)*carSpeed*dt;car.position.z+=Math.cos(heading)*carSpeed*dt;car.position.y=0;
+  if(raining&&Math.abs(carSpeed)>4){for(let i=0;i<smokeN;i++){smokePos[i*3]=car.position.x+(Math.random()-.5);smokePos[i*3+1]=.2+Math.random()*1.2;smokePos[i*3+2]=car.position.z+2+Math.random()*2;}smokeGeo.attributes.position.needsUpdate=true;smoke.material.opacity=.18;}else smoke.material.opacity=0;
+ }else{
+  const speed=(running||keys.shift?8:4)*dt;const camForward=new THREE.Vector3();camera.getWorldDirection(camForward);camForward.y=0;camForward.normalize();const right=new THREE.Vector3().crossVectors(camForward,new THREE.Vector3(0,1,0)).normalize();
+  const dir=camForward.multiplyScalar(forward).add(right.multiplyScalar(side));if(dir.lengthSq()>1)dir.normalize();
+  player.position.addScaledVector(dir,speed);if(dir.lengthSq()>.001){heading=Math.atan2(dir.x,dir.z);player.rotation.y=heading;}
+ }
+ if(firstPerson){camera.position.copy(player.position).add(new THREE.Vector3(0,1.72,0));camera.rotation.order='YXZ';camera.rotation.y=heading;camera.rotation.x=0;}
+ else{controls.target.copy(inCar?car.position:player.position).add(new THREE.Vector3(0,1,0));controls.update();}
+ if(raining){const p=rain.geometry.attributes.position;for(let i=0;i<rainCount;i++){let y=p.array[i*3+1]-35*dt;if(y<0)y=45;p.array[i*3+1]=y;}p.needsUpdate=true;}
+ $('coords').textContent=`Mode: ${firstPerson?'First Person':'Third Person'} • ${inCar?'Vehicle':'On foot'} • ${raining?'Rain':'Clear weather'}`;
+ composer.render();
+}
+loadOSM().then(()=>{$('loading').style.display='none';}).catch(err=>{$('loadText').textContent=err.message+' — OSM.geojson को Repository की root में रखें।';$('status').textContent='Map loading error';});
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);composer.setSize(innerWidth,innerHeight);});
+</script>
+</body></html>
+</body>
+</html>
