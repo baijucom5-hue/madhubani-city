@@ -123,7 +123,7 @@ async function loadOSM(){
  const features=data.features||[];if(!features.length)throw new Error('GeoJSON में कोई features नहीं मिले।');
  let samples=[];features.forEach(f=>samples.push(...getFeatureCoords(f)));
  if(!samples.length)throw new Error('GeoJSON में coordinates नहीं मिले।');
- const originLon=samples.reduce((s,c)=>s+c[0],0)/samples.length,originLat=samples.reduce((s,c)=>s+c[1],0)/samples.length;
+ const originLon=86.071,originLat=26.36;
  let roads=0,bldgs=0,water=0;
  for(const f of features){
   const p=f.properties||{},g=f.geometry;if(!g)continue;
