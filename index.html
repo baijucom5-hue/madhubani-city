@@ -127,6 +127,7 @@ async function loadOSM(){
  let roads=0,bldgs=0,water=0;
  for(const f of features){
   const p=f.properties||{},g=f.geometry;if(!g)continue;
+  const coords=getFeatureCoords(f);if(!coords.some(c=>Math.abs(c[0]-originLon)<0.05&&Math.abs(c[1]-originLat)<0.05))continue;
   const tags=Object.keys(p).map(k=>String(k).toLowerCase());
   const isRoad=!!(p.highway||p.road||p.fclass==='primary'||p.fclass==='secondary');
   const isBuilding=!!(p.building||p.type==='building'||p.fclass==='building');
